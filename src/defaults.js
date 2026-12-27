@@ -12,7 +12,7 @@ export const DEFAULT_CONFIG = {
     layout: 'bento', bg: '#020617', text: '#f1f5f9', primary: '#94fdf8', secondary: '#3b82f6',
     radius: 24, blur: 24, glass: 8, glow: true, float: true, animate: true, font: 'system', customCss: ''
   },
-  banner: { enabled: true, text: 'Welcome! Edit or remove this banner in the admin panel', url: 'http://localhost:3000/setup' },
+  banner: { enabled: true, text: 'Welcome! Edit or remove this banner in the admin panel', url: '/setup' },
   footer: {
     text: '© {year} YOUR NAME',
     links: [

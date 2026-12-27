@@ -9,6 +9,7 @@
   "scripts": {
     "start": "node --no-warnings src/server.js",
     "test": "node --no-warnings test/smoke.mjs",
+    "list-users": "node --no-warnings src/cli.js list-users",
     "reset-password": "node --no-warnings src/cli.js reset-password"
   }
 }

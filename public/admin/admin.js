@@ -78,7 +78,11 @@ function schedulePreview(ms = 350) {
       if (seq !== pvSeq) return;
       const fr = $('#pv'); let y = 0;
       try { y = fr.contentWindow.scrollY; } catch { /* ignore */ }
-      fr.onload = () => { try { fr.contentWindow.scrollTo(0, y); } catch { /* ignore */ } };
+      if (!fr.dataset.restoreBound) {
+        fr.addEventListener('load', () => { try { fr.contentWindow.scrollTo(0, fr._restoreY || 0); } catch { /* ignore */ } });
+        fr.dataset.restoreBound = '1';
+      }
+      fr._restoreY = y;
       fr.srcdoc = html;
     } catch { /* preview is best effort */ }
   }, ms);
@@ -302,7 +306,7 @@ function renderDesign() {
     field('Corner roundness', range(t, 'radius', 0, 40, 'px')), field('Glass blur', range(t, 'blur', 0, 40, 'px')), field('Glass brightness', range(t, 'glass', 2, 30, '%')),
     el('h2', {}, 'Effects'), check(t, 'glow', 'Soft glowing background'), check(t, 'float', 'Floating profile picture'), check(t, 'animate', 'Entrance animations'),
     el('h2', {}, 'Font'), field('Font style', select(t, 'font', S.fonts.map((k) => [k, FONT_LABELS[k] || k])), 'Fonts come from your visitor’s device, so the page loads instantly.'),
-    el('h2', {}, 'Advanced'), field('Custom CSS (optional)', input(t, 'customCss', { textarea: true, rows: 6, max: 20000, ph: '.card { letter-spacing: .01em }' })));
+    el('h2', {}, 'Advanced'), field('Custom CSS (optional)', input(t, 'customCss', { textarea: true, rows: 6, max: 20000, ph: '.card { letter-spacing: .01em }' }), 'Owner-only style input. Add code only if you trust it.'));
   return w;
 }
 
@@ -319,7 +323,7 @@ function renderSeo() {
     check(s, 'robots', 'Allow search engines to list this page'),
     el('h2', {}, 'Analytics & extras'),
     check(s, 'trackClicks', 'Count link clicks (private, no cookies, no personal data)'),
-    field('Extra code for the <head> (optional)', input(s, 'headHtml', { textarea: true, rows: 5, max: 10000, ph: '<script defer src="https://analytics.example.com/script.js" data-website-id="…"></script>' }), 'Paste a tracking script here. Only add code you trust.'));
+    field('Extra code for the <head> (optional)', input(s, 'headHtml', { textarea: true, rows: 5, max: 10000, ph: '<script defer src="https://analytics.example.com/script.js" data-website-id="…"></script>' }), 'Owner-only HTML. It runs for page visitors, so add code only if you trust it.'));
   return w;
 }
 

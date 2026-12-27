@@ -93,6 +93,7 @@ ${s.url ? `<link rel="canonical" href="${esc(s.url)}/">` : ''}
 <meta property="og:type" content="website"><meta property="og:title" content="${title}"><meta property="og:description" content="${esc(s.description)}">
 ${s.url ? `<meta property="og:url" content="${esc(s.url)}/">` : ''}
 ${ogImg ? `<meta property="og:image" content="${esc(ogImg)}"><meta name="twitter:card" content="summary_large_image">` : '<meta name="twitter:card" content="summary">'}
+<!-- customCss and headHtml are owner-only admin inputs; headHtml is omitted from previews. -->
 <style>:root{${themeVars}}${CSS}${t.customCss.replace(/<\/style/gi, '<\\/style')}</style>
 ${preview ? '' : s.headHtml}
 </head>

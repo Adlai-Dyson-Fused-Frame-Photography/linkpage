@@ -1,5 +1,6 @@
 // Passwords, sessions, first-run setup code, rate limiting and optional Cloudflare Access.
 import crypto from 'node:crypto';
+import net from 'node:net';
 import { promisify } from 'node:util';
 import * as db from './db.js';
 
@@ -9,6 +10,11 @@ const SESSION_DAYS = 14;
 
 // Set TRUST_PROXY=true ONLY when you are behind Cloudflare Tunnel / a reverse proxy.
 export const TRUST_PROXY = process.env.TRUST_PROXY === 'true';
+export const requestProto = (req) => {
+  if (!TRUST_PROXY) return 'http';
+  const first = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  return first === 'https' || first === 'http' ? first : 'http';
+};
 
 // ---- passwords --------------------------------------------------------------
 export async function hashPassword(pw) {
@@ -27,7 +33,7 @@ export const DUMMY_HASH = await hashPassword('dummy-password-for-timing');
 
 // ---- sessions ---------------------------------------------------------------
 const sha = (t) => crypto.createHash('sha256').update(t).digest('hex');
-const isSecure = (req) => process.env.COOKIE_SECURE === 'true' || (TRUST_PROXY && req.headers['x-forwarded-proto'] === 'https');
+const isSecure = (req) => process.env.COOKIE_SECURE === 'true' || requestProto(req) === 'https';
 export async function newSession(userId) {
   const token = crypto.randomBytes(32).toString('base64url');
   db.createSession(sha(token), userId, Date.now() + SESSION_DAYS * 864e5);
@@ -94,9 +100,15 @@ export async function authenticate(req) {
 }
 
 // ---- request helpers --------------------------------------------------------
-export const clientIp = (req) => TRUST_PROXY
-  ? (req.headers['cf-connecting-ip'] || String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress)
-  : req.socket.remoteAddress;
+export const clientIp = (req) => {
+  if (!TRUST_PROXY) return req.socket.remoteAddress;
+  const cf = String(req.headers['cf-connecting-ip'] || '').trim();
+  // Use Cloudflare's single-address header only when Cloudflare Access is configured
+  // and the assertion header is present; otherwise accept only a valid first XFF hop.
+  if (cfEnabled && req.headers['cf-access-jwt-assertion'] && net.isIP(cf)) return cf;
+  const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return net.isIP(forwarded) ? forwarded : req.socket.remoteAddress;
+};
 
 // Blocks cross-site requests that try to change things using your logged-in session.
 export function originOk(req) {

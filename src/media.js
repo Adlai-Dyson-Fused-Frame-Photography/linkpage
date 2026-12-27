@@ -14,8 +14,18 @@ export const MIME = {
 };
 
 // ---- file type detection (we never trust the browser's content-type) -----
-const BAD_SVG = /<script|<foreignObject|\son\w+\s*=|javascript:|<iframe|<embed|<object|<!ENTITY|<!DOCTYPE[^>]*\[|<link|<meta|<use[^>]+href\s*=\s*["']?https?:/i;
-export function sniff(buf) {
+const BAD_SVG = /<\s*(?:[\w.-]+\s*:\s*)?(?:script|foreignobject|iframe|embed|object|link|meta|style)\b|<\s*(?:[\w.-]+\s*:\s*)?use\b[^>]*(?:href|xlink\s*:\s*href)\s*=\s*(?:"\s*(?:https?:|\/\/|data:)|'\s*(?:https?:|\/\/|data:)|(?:https?:|\/\/|data:))/i;
+function safeSvg(buf) {
+  const text = buf.toString('utf8');
+  if (Buffer.from(text, 'utf8').compare(buf) !== 0) return false;
+  // Reject XML declarations that enable external/entity expansion, active elements,
+  // event attributes, CSS network loads, and animated href changes.
+  if (/<!\s*(?:DOCTYPE|ENTITY)\b/i.test(text) || /&#(?:x[\da-f]+|\d+);/i.test(text) || BAD_SVG.test(text)) return false;
+  if (/<\s*animate\w*\b[^>]*\battributename\s*=\s*(?:"\s*(?:xlink:)?href\s*"|'\s*(?:xlink:)?href\s*'|(?:xlink:)?href\s|(?:xlink:)?href\s*>)/i.test(text)) return false;
+  if (/\bon[a-z][\w:-]*\s*=/i.test(text) || /\burl\s*\(/i.test(text) || /\bstyle\s*=/i.test(text)) return false;
+  return true;
+}
+function detectedType(buf) {
   if (!buf || buf.length < 4) return null;
   if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'png';
   if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'jpg';
@@ -26,9 +36,20 @@ export function sniff(buf) {
   if (buf.length > 12 && buf.toString('latin1', 4, 12) === 'ftypavif') return 'avif';
   const head = buf.toString('utf8', 0, Math.min(buf.length, 2048)).trimStart();
   if (/^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE svg[^>]*>\s*)?<svg[\s>]/i.test(head)) {
-    return BAD_SVG.test(buf.toString('utf8')) ? null : 'svg';
+    return safeSvg(buf) ? 'svg' : null;
   }
   return null;
+}
+
+export function sniff(buf) { return detectedType(buf); }
+
+// Shared upload/import validation: the bytes must match their detected type and,
+// when supplied, the filename extension. SVG validation is intentionally strict.
+export function validateMediaBuffer(buf, expectedExt) {
+  const detected = detectedType(buf);
+  if (!detected) return null;
+  if (expectedExt !== undefined && String(expectedExt).toLowerCase() !== detected) return null;
+  return detected;
 }
 
 // Files are named after their content hash, so they can be cached forever.

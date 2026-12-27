@@ -11,7 +11,7 @@ import { renderPage, faviconSvg, FONTS } from './render.js';
 import { authPage } from './pages.js';
 import { ICONS } from './icons-data.js';
 import { DEFAULT_CONFIG, DEFAULT_BLOCKS } from './defaults.js';
-import { MIME, sniff, saveMedia, cleanupMedia, fetchFavicon, ensureIcons } from './media.js';
+import { MIME, validateMediaBuffer, saveMedia, cleanupMedia, fetchFavicon, ensureIcons } from './media.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -24,14 +24,8 @@ if (!db.hasConfig()) {
   // Fetch favicons for the demo links in the background (merged in safely, never overwrites your edits).
   ensureIcons(seeded.blocks).then(() => {
     const all = (bs) => bs.flatMap((b) => [b, ...(b.items || [])]);
-    const fresh = new Map(all(seeded.blocks).map((o) => [o.id, o]));
-    const cur = db.getBlocks();
-    for (const o of all(cur)) {
-      const f = fresh.get(o.id);
-      if (f?.icon?.file && o.icon?.mode === 'auto' && !o.icon.file) { o.icon.file = f.icon.file; o.icon.for = f.icon.for; }
-    }
-    db.saveState({ config: db.getConfig(), blocks: cur });
-    invalidate();
+    const patches = all(seeded.blocks).filter((o) => o.icon?.file).map((o) => ({ id: o.id, url: o.url, file: o.icon.file, for: o.icon.for }));
+    if (db.patchSeedIcons(seeded.blocks, patches)) invalidate();
   }).catch(() => {});
 }
 auth.initSetupCode();
@@ -54,8 +48,8 @@ async function readJson(req, limit = 2e6) {
 }
 
 function baseUrl(req) {
-  const proto = auth.TRUST_PROXY ? (req.headers['x-forwarded-proto'] || 'http').split(',')[0] : 'http';
-  const host = (auth.TRUST_PROXY && req.headers['x-forwarded-host']) || req.headers.host || 'localhost';
+  const proto = auth.requestProto(req);
+  const host = (auth.TRUST_PROXY && String(req.headers['x-forwarded-host'] || '').split(',')[0].trim()) || req.headers.host || 'localhost';
   return /^[a-z0-9.\-:[\]]+$/i.test(host) && /^https?$/.test(proto) ? `${proto}://${host}` : 'http://localhost';
 }
 
@@ -155,10 +149,13 @@ async function authRoutes(req, res, p) {
   }
 
   if (!auth.rate('login:' + ip, 8, 15 * 60e3)) throw fail(429, 'Too many attempts. Please wait 15 minutes.');
+  const accountKey = 'login-user:' + username.toLocaleLowerCase('en');
+  if (!auth.rate(accountKey, 8, 15 * 60e3)) throw fail(429, 'Too many attempts. Please wait 15 minutes.');
   const user = db.getUserByName(username);
   const ok = await auth.verifyPassword(password, user ? user.hash : auth.DUMMY_HASH);
   if (!user || !ok) throw fail(401, 'Wrong username or password.');
   auth.rateReset('login:' + ip);
+  auth.rateReset(accountKey);
   const token = await auth.newSession(user.id);
   send(res, 200, '{"ok":true}', { 'Content-Type': 'application/json', 'Set-Cookie': auth.sessionCookie(token, req) });
 }
@@ -204,7 +201,7 @@ async function api(req, res, u, user, name) {
     const kind = u.searchParams.get('kind');
     if (!UPLOAD[kind]) throw fail(400, 'Unknown upload type');
     const buf = await readBody(req, UPLOAD[kind]);
-    if (!sniff(buf)) throw fail(415, 'That file is not a supported image (PNG, JPG, WebP, GIF, SVG or ICO).');
+    if (!validateMediaBuffer(buf)) throw fail(415, 'That file is not a supported image (PNG, JPG, WebP, GIF, SVG or ICO).');
     return json(res, { file: saveMedia(buf, kind === 'icon' ? 'ic' : kind) });
   }
   if (name === 'icon/fetch' && m === 'POST') {
@@ -241,7 +238,8 @@ async function api(req, res, u, user, name) {
     for (const [f, data] of Object.entries(b.files || {})) {
       if (!FILE_RE.test(f) || typeof data !== 'string') continue;
       const buf = Buffer.from(data, 'base64');
-      if (sniff(buf) && f.endsWith('.' + sniff(buf))) fs.writeFileSync(path.join(db.MEDIA_DIR, f), buf);
+      const ext = path.extname(f).slice(1).toLowerCase();
+      if (validateMediaBuffer(buf, ext)) fs.writeFileSync(path.join(db.MEDIA_DIR, f), buf);
     }
     const s = normState(b);
     db.saveState(s); invalidate();
