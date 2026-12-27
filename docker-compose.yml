@@ -6,7 +6,7 @@ services:
     ports:
       - "8765:8765"      # replace the first 8765 with a port of your choice or leave it as default.
     volumes:
-      - ./linkpage/data:/data       # this can be customised to your liking.
+      - ./data:/data       # Whilst inside your folder, for example, linkpage. Please make a new folder called data (mkdir ./data) and assign it the correct access (sudo chown -R 1000:1000 ./data and sudo chmod -R u+rwX,go-rwx ./data)
     environment:
       TZ: ${TZ:-Europe/London}    # used for scheduled links
       TRUST_PROXY: "false" # Set true only behind a trusted reverse proxy; keep false if this port is directly reachable.
