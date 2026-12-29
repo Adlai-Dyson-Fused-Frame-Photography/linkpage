@@ -10,7 +10,7 @@ services:
       # Whilst inside your folder, for example, linkpage. Please make a new folder called data (mkdir ./data) and assign it the correct access (sudo chown -R 1000:1000 ./data and sudo chmod -R u+rwX,go-rwx ./data)
     environment:
       TZ: Europe/London  # used for scheduled links
-      TRUST_PROXY: false # Set true only behind a trusted reverse proxy; keep false if this port is directly reachable.
+      TRUST_PROXY: true # Set true only behind a trusted reverse proxy; keep false if this port is directly reachable.
       COOKIE_SECURE: true # Set true for HTTPS (including Cloudflare Tunnel); use false for plain HTTP.
     security_opt: ["no-new-privileges:true"]
     read_only: true               # the app only writes to /data and /tmp
